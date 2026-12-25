@@ -1,0 +1,23 @@
+@import "tailwindcss";
+
+/* Hide default cursor */
+@media (hover: hover) and (pointer: fine) {
+    html,
+    body,
+    body * {
+        cursor: none !important;
+    }
+}
+
+/* Hide all native scrollbars */
+html,
+body,
+* {
+    scrollbar-width: none !important;
+}
+
+*::-webkit-scrollbar {
+    display: none !important;
+    width: 0 !important;
+    height: 0 !important;
+}
