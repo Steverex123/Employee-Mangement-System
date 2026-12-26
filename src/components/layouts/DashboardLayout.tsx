@@ -16,6 +16,7 @@ const NewTask = lazy(() => import('../../pages/admin/CreateTask'))
 const Mytask = lazy(() => import('../../pages/employee/MyTasks'))
 const PendingTasksEmployee = lazy(() => import('../../pages/employee/MyPendingTasks'))
 const EmpProfile = lazy(() => import('../../pages/employee/EmployeeProfile'))
+const EmpOverview = lazy(() => import('../../pages/employee/empOverview'))
 
 
 type DashboardLayoutProps = {
@@ -67,6 +68,9 @@ const DashboardLayout = ({
                 case 'Employee Activity':
                     return <EmployeeActivity />
 
+                case 'MY Profile':
+                    return <EmpProfile />
+
                 case 'Issue Reports':
                     return <AIreport />
 
@@ -100,6 +104,9 @@ const DashboardLayout = ({
 
                 case 'View Profile':
                     return <EmpProfile />
+
+                case 'Overview':
+                    return <EmpOverview />
 
                 default:
                     return (

@@ -2,8 +2,6 @@
 import { useEffect, useState } from 'react'
 import Login from './pages/auth/Login'
 import DashboardLayout from './components/layouts/DashboardLayout'
-import CustomCursor from './components/common/CustomCursor'
-import CustomScrollbar from './components/common/CustomScrollbar'
 import { supabase } from './lib/supabaseClient'
 
 type Role = 'Admin' | 'Employee'
@@ -100,9 +98,6 @@ const App = () => {
             ) : authorizedRole ? (
                 <DashboardLayout role={authorizedRole} />
             ) : null}
-
-            <CustomCursor />
-            <CustomScrollbar />
         </>
     )
 }

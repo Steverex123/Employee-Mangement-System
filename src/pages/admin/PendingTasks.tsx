@@ -1,6 +1,10 @@
 import KPIGrid, { type KPIItem } from '../../components/common/KPIGrid'
 import DataTable, { type TableColumn, type TableFilter } from '../../components/common/DataTable'
 import TableActionButton from '../../components/common/TableActionButton'
+import TaskActionModal, {
+    type TaskActionMode,
+    type TaskActionUpdate,
+} from '../../components/common/TaskActionModal'
 import { useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
 
@@ -56,6 +60,8 @@ const getDaysWaiting = (createdAt: string) => {
 const PendingTasks = () => {
     const [tasks, setTasks] = useState<Task[]>([])
     const [loading, setLoading] = useState(true)
+    const [selectedTask, setSelectedTask] = useState<Task | null>(null)
+    const [taskAction, setTaskAction] = useState<TaskActionMode | null>(null)
 
     useEffect(() => {
         const fetchPendingTasks = async () => {
@@ -103,6 +109,11 @@ const PendingTasks = () => {
         }
 
         fetchPendingTasks()
+        window.addEventListener('tasks-updated', fetchPendingTasks)
+
+        return () => {
+            window.removeEventListener('tasks-updated', fetchPendingTasks)
+        }
     }, [])
     const today = new Date()
     today.setHours(0, 0, 0, 0)
@@ -153,6 +164,27 @@ const PendingTasks = () => {
             color: '#E46D6D',
         },
     ]
+
+    const handleTaskUpdated = (update: TaskActionUpdate) => {
+        setTasks((current) =>
+            current.map((task) =>
+                task.id === update.id ? { ...task, ...update } : task
+            )
+        )
+        setSelectedTask(null)
+        setTaskAction(null)
+    }
+
+    const handleTaskDeleted = (taskId: string) => {
+        setTasks((current) =>
+            current.filter((task) => task.id !== taskId)
+        )
+
+        window.dispatchEvent(new Event('tasks-updated'))
+
+        setSelectedTask(null)
+        setTaskAction(null)
+    }
 
     const columns: TableColumn<Task>[] = [
         {
@@ -210,12 +242,41 @@ const PendingTasks = () => {
             key: 'actions',
             label: 'Actions',
             align: 'center',
-            render: () => (
+            render: (task) => (
                 <div className="flex items-center justify-center gap-1.5">
-                    <TableActionButton label="View Details" icon={Eye} disabled />
-                    <TableActionButton label="Edit Task" icon={Pencil} disabled />
-                    <TableActionButton label="Assign Employee" icon={UserRoundCog} disabled />
-                    <TableActionButton label="Delete Task" icon={Trash2} danger disabled />
+                    <TableActionButton
+                        label="View Details"
+                        icon={Eye}
+                        onClick={() => {
+                            setSelectedTask(task)
+                            setTaskAction('view')
+                        }}
+                    />
+                    <TableActionButton
+                        label="Edit Task"
+                        icon={Pencil}
+                        onClick={() => {
+                            setSelectedTask(task)
+                            setTaskAction('edit')
+                        }}
+                    />
+                    <TableActionButton
+                        label="Assign Employee"
+                        icon={UserRoundCog}
+                        onClick={() => {
+                            setSelectedTask(task)
+                            setTaskAction('reassign')
+                        }}
+                    />
+                    <TableActionButton
+                        label="Delete Task"
+                        icon={Trash2}
+                        danger
+                        onClick={() => {
+                            setSelectedTask(task)
+                            setTaskAction('delete')
+                        }}
+                    />
                 </div>
             ),
         },
@@ -286,6 +347,19 @@ const PendingTasks = () => {
                         : 'New tasks waiting to be started will appear here.'
                 }
             />
+
+            {selectedTask && taskAction && (
+                <TaskActionModal
+                    task={selectedTask}
+                    mode={taskAction}
+                    onClose={() => {
+                        setSelectedTask(null)
+                        setTaskAction(null)
+                    }}
+                    onUpdated={handleTaskUpdated}
+                    onDeleted={handleTaskDeleted}
+                />
+            )}
         </div>
     )
 }

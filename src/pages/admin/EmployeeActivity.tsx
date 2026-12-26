@@ -7,6 +7,7 @@ import {
     Users,
     LogIn,
     LogOut,
+    Trash2,
 } from 'lucide-react'
 
 import { supabase } from '../../lib/supabaseClient'
@@ -83,6 +84,7 @@ const EmployeeActivity = () => {
 
     const [loading, setLoading] = useState(true)
     const [refreshing, setRefreshing] = useState(false)
+    const [clearing, setClearing] = useState(false)
     const [error, setError] = useState('')
 
     const fetchActivity = async (initial = false) => {
@@ -174,6 +176,40 @@ const EmployeeActivity = () => {
         void fetchActivity(true)
     }, [])
 
+    const clearActivity = async () => {
+        const confirmed = window.confirm(
+            'Clear all employee activity history? This cannot be undone.'
+        )
+
+        if (!confirmed) return
+
+        setClearing(true)
+        setError('')
+
+        const { data, error: invokeError } =
+            await supabase.functions.invoke('clear-employee-activity')
+
+        if (invokeError || !data?.success) {
+            let message = data?.error || 'Unable to clear employee activity.'
+
+            if (invokeError) {
+                try {
+                    const response = await invokeError.context.json()
+                    message = response?.error || invokeError.message
+                } catch {
+                    message = invokeError.message
+                }
+            }
+
+            setError(message)
+            setClearing(false)
+            return
+        }
+
+        setSessions([])
+        setClearing(false)
+    }
+
     const employeeMap = new Map(
         employees.map((employee) => [employee.id, employee])
     )
@@ -207,18 +243,30 @@ const EmployeeActivity = () => {
                     </p>
                 </div>
 
-                <button
-                    type="button"
-                    onClick={() => void fetchActivity()}
-                    disabled={refreshing || loading}
-                    className="flex items-center gap-2 rounded-lg border border-white/10 bg-[#121419] px-4 py-2.5 text-sm text-[#D4D7DC] hover:bg-white/5 disabled:opacity-50"
-                >
-                    <RefreshCcw
-                        size={15}
-                        className={refreshing ? 'animate-spin' : ''}
-                    />
-                    Refresh
-                </button>
+                <div className="flex items-center gap-2">
+                    <button
+                        type="button"
+                        onClick={clearActivity}
+                        disabled={clearing || loading || sessions.length === 0}
+                        className="flex items-center gap-2 rounded-lg border border-red-500/20 bg-red-500/[0.06] px-4 py-2.5 text-sm text-red-400 hover:bg-red-500/10 disabled:opacity-50"
+                    >
+                        <Trash2 size={15} />
+                        {clearing ? 'Clearing...' : 'Clear activity'}
+                    </button>
+
+                    <button
+                        type="button"
+                        onClick={() => void fetchActivity()}
+                        disabled={refreshing || loading || clearing}
+                        className="flex items-center gap-2 rounded-lg border border-white/10 bg-[#121419] px-4 py-2.5 text-sm text-[#D4D7DC] hover:bg-white/5 disabled:opacity-50"
+                    >
+                        <RefreshCcw
+                            size={15}
+                            className={refreshing ? 'animate-spin' : ''}
+                        />
+                        Refresh
+                    </button>
+                </div>
             </div>
 
             {/* Filters */}

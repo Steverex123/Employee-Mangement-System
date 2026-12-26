@@ -11,6 +11,7 @@ import {
     Clock3,
     Upload,
     RefreshCcw,
+    Trash2,
     X,
     type LucideIcon,
 } from 'lucide-react'
@@ -44,29 +45,44 @@ const Topbar = ({ activeTab, onToggleSidebar }: TopbarProps) => {
     const [profileOpen, setProfileOpen] = useState(false)
 
     const [notifications, setNotifications] = useState<NotificationItem[]>([])
+    const [notificationError, setNotificationError] = useState('')
+    const [deletingNotificationId, setDeletingNotificationId] =
+        useState<string | null>(null)
+    const [clearingNotifications, setClearingNotifications] = useState(false)
     const [currentEmployeeId, setCurrentEmployeeId] = useState<string | null>(null)
     const [employee, setEmployee] = useState<EmployeeProfile | null>(null)
+    const [avatarUrl, setAvatarUrl] = useState('')
 
     useEffect(() => {
         let isMounted = true
 
         const fetchEmployee = async () => {
             try {
-                // Get the existing local authentication session
-                const { data: { session }, error: sessionError } =
-                    await supabase.auth.getSession()
+                const {
+                    data: { session },
+                    error: sessionError,
+                } = await supabase.auth.getSession()
 
                 if (sessionError || !session?.user) return
 
-                // Fetch employee profile
                 const { data, error } = await supabase
                     .from('employees')
                     .select('full_name, employee_id, status')
                     .eq('id', session.user.id)
                     .single()
 
-                if (!error && data && isMounted) {
+                if (error) {
+                    console.error('Employee profile error:', error.message)
+                    return
+                }
+
+                const { data: imageData } = supabase.storage
+                    .from('employee-avatars')
+                    .getPublicUrl(`${session.user.id}/avatar`)
+
+                if (isMounted) {
                     setEmployee(data as EmployeeProfile)
+                    setAvatarUrl(`${imageData.publicUrl}?t=${Date.now()}`)
                 }
             } catch (error) {
                 console.error('Employee profile error:', error)
@@ -75,8 +91,18 @@ const Topbar = ({ activeTab, onToggleSidebar }: TopbarProps) => {
 
         fetchEmployee()
 
+        window.addEventListener(
+            'employee-avatar-updated',
+            fetchEmployee
+        )
+
         return () => {
             isMounted = false
+
+            window.removeEventListener(
+                'employee-avatar-updated',
+                fetchEmployee
+            )
         }
     }, [])
 
@@ -157,6 +183,29 @@ const Topbar = ({ activeTab, onToggleSidebar }: TopbarProps) => {
                         ].slice(0, 30))
                     }
                 )
+                .on(
+                    'postgres_changes',
+                    {
+                        event: 'DELETE',
+                        schema: 'public',
+                        table: 'notifications',
+                        filter: `employee_id=eq.${employeeId}`,
+                    },
+                    (payload) => {
+                        const deletedNotification = payload.old as {
+                            id: string
+                        }
+
+                        if (!isMounted) return
+
+                        setNotifications((current) =>
+                            current.filter(
+                                (notification) =>
+                                    notification.id !== deletedNotification.id
+                            )
+                        )
+                    }
+                )
                 .subscribe()
         }
 
@@ -195,6 +244,53 @@ const Topbar = ({ activeTab, onToggleSidebar }: TopbarProps) => {
                 read: true,
             }))
         )
+    }
+
+    const deleteNotification = async (notificationId: string) => {
+        if (!currentEmployeeId) return
+
+        setDeletingNotificationId(notificationId)
+        setNotificationError('')
+
+        const { error } = await supabase
+            .from('notifications')
+            .delete()
+            .eq('id', notificationId)
+            .eq('employee_id', currentEmployeeId)
+
+        if (error) {
+            setNotificationError(error.message)
+            setDeletingNotificationId(null)
+            return
+        }
+
+        setNotifications((current) =>
+            current.filter(
+                (notification) => notification.id !== notificationId
+            )
+        )
+        setDeletingNotificationId(null)
+    }
+
+    const clearNotifications = async () => {
+        if (!currentEmployeeId) return
+
+        setClearingNotifications(true)
+        setNotificationError('')
+
+        const { error } = await supabase
+            .from('notifications')
+            .delete()
+            .eq('employee_id', currentEmployeeId)
+
+        if (error) {
+            setNotificationError(error.message)
+            setClearingNotifications(false)
+            return
+        }
+
+        setNotifications([])
+        setClearingNotifications(false)
     }
 
     return (
@@ -294,15 +390,39 @@ const Topbar = ({ activeTab, onToggleSidebar }: TopbarProps) => {
                                     </p>
                                 </div>
 
-                                <button
-                                    type="button"
-                                    onClick={markAllAsRead}
-                                    className="flex items-center gap-1.5 text-[10px] font-medium text-[#BEF050] transition-colors hover:text-[#D6FF85]"
-                                >
-                                    <CheckCheck size={13} />
-                                    Mark all as read
-                                </button>
+                                <div className="flex items-center gap-3">
+                                    <button
+                                        type="button"
+                                        onClick={markAllAsRead}
+                                        disabled={notifications.length === 0}
+                                        className="flex items-center gap-1.5 text-[10px] font-medium text-[#BEF050] transition-colors hover:text-[#D6FF85] disabled:opacity-40"
+                                    >
+                                        <CheckCheck size={13} />
+                                        Read all
+                                    </button>
+
+                                    <button
+                                        type="button"
+                                        onClick={clearNotifications}
+                                        disabled={
+                                            notifications.length === 0 ||
+                                            clearingNotifications
+                                        }
+                                        className="flex items-center gap-1.5 text-[10px] font-medium text-red-400 transition-colors hover:text-red-300 disabled:opacity-40"
+                                    >
+                                        <Trash2 size={13} />
+                                        {clearingNotifications
+                                            ? 'Clearing...'
+                                            : 'Clear all'}
+                                    </button>
+                                </div>
                             </div>
+
+                            {notificationError && (
+                                <p className="border-b border-red-500/20 bg-red-500/[0.07] px-4 py-2 text-[10px] text-red-400">
+                                    {notificationError}
+                                </p>
+                            )}
 
                             <div className="max-h-[340px] overflow-y-auto">
                                 {notifications.length > 0 ? (
@@ -340,6 +460,23 @@ const Topbar = ({ activeTab, onToggleSidebar }: TopbarProps) => {
                                                         {notification.time}
                                                     </p>
                                                 </div>
+
+                                                <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                        deleteNotification(
+                                                            notification.id
+                                                        )
+                                                    }
+                                                    disabled={
+                                                        deletingNotificationId ===
+                                                        notification.id
+                                                    }
+                                                    aria-label={`Delete ${notification.title}`}
+                                                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[#777C85] transition-colors hover:bg-red-500/10 hover:text-red-400 disabled:opacity-40"
+                                                >
+                                                    <Trash2 size={14} />
+                                                </button>
                                             </div>
                                         )
                                     })
@@ -381,16 +518,33 @@ const Topbar = ({ activeTab, onToggleSidebar }: TopbarProps) => {
                         type="button"
                         onClick={() => setProfileOpen((open) => !open)}
                         aria-label="Employee profile"
-                        className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-full border border-white/[0.12] bg-[#171A20] text-[#9297A0] transition-colors hover:border-[#BEF050]/50 hover:text-[#BEF050]"
+                        className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-full border border-white/[0.12] bg-[#171A20] text-[#9297A0] transition-colors hover:border-[#BEF050]/50"
                     >
-                        <UserRound size={19} />
+                        {avatarUrl ? (
+                            <img
+                                src={avatarUrl}
+                                alt="Employee profile"
+                                className="h-full w-full object-cover"
+                                onError={() => setAvatarUrl('')}
+                            />
+                        ) : (
+                            <UserRound size={19} />
+                        )}
                     </button>
 
                     {profileOpen && (
                         <div className="absolute right-0 top-full z-50 mt-2 w-[245px] rounded-xl border border-white/[0.09] bg-[#15181E] p-4 shadow-[0_15px_60px_rgba(0,0,0,0.5)]">
                             <div className="flex items-center gap-3">
-                                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#BEF050]/10 text-[#BEF050]">
-                                    <UserRound size={20} />
+                                <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#BEF050]/10 text-[#BEF050]">
+                                    {avatarUrl ? (
+                                        <img
+                                            src={avatarUrl}
+                                            alt="Employee profile"
+                                            className="h-full w-full object-cover"
+                                        />
+                                    ) : (
+                                        <UserRound size={20} />
+                                    )}
                                 </div>
 
                                 <div className="min-w-0">

@@ -132,7 +132,16 @@ const EmployeeProfile = () => {
             .from('employee-avatars')
             .getPublicUrl(`${user.id}/avatar`)
 
-        setAvatarUrl(`${data.publicUrl}?t=${Date.now()}`)
+        const updatedAvatarUrl = `${data.publicUrl}?t=${Date.now()}`
+
+        setAvatarUrl(updatedAvatarUrl)
+
+        window.dispatchEvent(
+            new CustomEvent('employee-avatar-updated', {
+                detail: updatedAvatarUrl,
+            })
+        )
+
         setMessage('Profile photo updated successfully.')
 
         setUploading(false)

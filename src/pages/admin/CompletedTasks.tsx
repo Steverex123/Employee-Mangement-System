@@ -4,12 +4,15 @@ import { supabase } from '../../lib/supabaseClient'
 
 import KPIGrid, { type KPIItem } from '../../components/common/KPIGrid'
 import DataTable, { type TableColumn, type TableFilter } from '../../components/common/DataTable'
+import TableActionButton from '../../components/common/TableActionButton'
+import TaskActionModal from '../../components/common/TaskActionModal'
 
 import {
     CheckCircle2,
     CalendarCheck,
     CalendarDays,
     Clock,
+    Trash2,
 } from 'lucide-react'
 
 type TaskPriority = 'High' | 'Medium' | 'Low' | 'Urgent'
@@ -64,6 +67,7 @@ const isThisWeek = (dateString: string) => {
 const CompletedTasks = () => {
     const [tasks, setTasks] = useState<Task[]>([])
     const [loading, setLoading] = useState(true)
+    const [taskToDelete, setTaskToDelete] = useState<Task | null>(null)
 
     useEffect(() => {
         const fetchCompletedTasks = async () => {
@@ -109,6 +113,12 @@ const CompletedTasks = () => {
         }
 
         fetchCompletedTasks()
+
+        window.addEventListener('tasks-updated', fetchCompletedTasks)
+
+        return () => {
+            window.removeEventListener('tasks-updated', fetchCompletedTasks)
+        }
     }, [])
 
     const today = new Date()
@@ -202,15 +212,27 @@ const CompletedTasks = () => {
                     new Date(task.completedAt) <= new Date(task.deadline)
 
                 return (
-                    <span className={`rounded-md px-2 py-1 text-[10px] ${
-                        onTime
-                            ? 'bg-[#BEF050]/10 text-[#BEF050]'
-                            : 'bg-red-500/10 text-red-400'
-                    }`}>
+                    <span className={`rounded-md px-2 py-1 text-[10px] ${onTime
+                        ? 'bg-[#BEF050]/10 text-[#BEF050]'
+                        : 'bg-red-500/10 text-red-400'
+                        }`}>
                         {onTime ? 'On Time' : 'Late'}
                     </span>
                 )
             },
+        },
+        {
+            key: 'actions',
+            label: 'Actions',
+            align: 'center',
+            render: (task) => (
+                <TableActionButton
+                    label="Delete Task"
+                    icon={Trash2}
+                    danger
+                    onClick={() => setTaskToDelete(task)}
+                />
+            ),
         },
     ]
 
@@ -275,6 +297,21 @@ const CompletedTasks = () => {
                 emptyTitle={loading ? 'Loading completed tasks...' : 'No completed tasks found'}
                 emptyDescription={loading ? 'Please wait.' : 'Tasks marked as Done by employees will appear here.'}
             />
+
+            {taskToDelete && (
+                <TaskActionModal
+                    task={taskToDelete}
+                    mode="delete"
+                    onClose={() => setTaskToDelete(null)}
+                    onUpdated={() => undefined}
+                    onDeleted={(taskId) => {
+                        setTasks((current) =>
+                            current.filter((task) => task.id !== taskId)
+                        )
+                        setTaskToDelete(null)
+                    }}
+                />
+            )}
         </div>
     )
 }

@@ -75,6 +75,7 @@ const adminNavigation: NavigationGroup[] = [
         items: [
             { label: 'Employee Profiles', icon: UserRound },
             { label: 'Employee Activity', icon: Activity },
+            { label: 'MY Profile', icon: UserRound },
         ],
     },
     {

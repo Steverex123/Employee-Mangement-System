@@ -53,6 +53,14 @@ function formatDate(date: string) {
     })
 }
 
+function getEmployeeAvatarUrl(employeeId: string) {
+    const { data } = supabase.storage
+        .from('employee-avatars')
+        .getPublicUrl(`${employeeId}/avatar`)
+
+    return `${data.publicUrl}?t=${Date.now()}`
+}
+
 function formatEmployee(employee: Employee): EmployeeRow {
     return {
         id: employee.id,
@@ -66,6 +74,36 @@ function formatEmployee(employee: Employee): EmployeeRow {
         role: employee.role,
         accountStatus: employee.account_status || 'Active',
     }
+}
+
+function EmployeeAvatar({ employee }: { employee: EmployeeRow }) {
+    const [imageError, setImageError] = useState(false)
+
+    const { data } = supabase.storage
+        .from('employee-avatars')
+        .getPublicUrl(`${employee.id}/avatar`)
+
+    const initials = employee.name
+        .split(' ')
+        .map(part => part[0])
+        .join('')
+        .slice(0, 2)
+        .toUpperCase()
+
+    return (
+        <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#BEF050]/10 text-sm font-semibold text-[#BEF050]">
+            {!imageError ? (
+                <img
+                    src={data.publicUrl}
+                    alt={employee.name}
+                    onError={() => setImageError(true)}
+                    className="h-full w-full object-cover"
+                />
+            ) : (
+                initials
+            )}
+        </div>
+    )
 }
 
 export default function EmployeeProfiles() {
@@ -293,14 +331,7 @@ export default function EmployeeProfiles() {
             label: 'Employee',
             render: employee => (
                 <div className="flex items-center gap-3">
-                    <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[#BEF050]/10 text-sm font-semibold text-[#BEF050]">
-                        {employee.name
-                            .split(' ')
-                            .map(part => part[0])
-                            .join('')
-                            .slice(0, 2)
-                            .toUpperCase()}
-                    </div>
+                    <EmployeeAvatar employee={employee} />
 
                     <div>
                         <p className="font-medium text-white">{employee.name}</p>

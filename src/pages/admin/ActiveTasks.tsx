@@ -8,6 +8,10 @@ import DataTable, {
     type TableFilter,
 } from '../../components/common/DataTable'
 import TableActionButton from '../../components/common/TableActionButton'
+import TaskActionModal, {
+    type TaskActionMode,
+    type TaskActionUpdate,
+} from '../../components/common/TaskActionModal'
 
 import {
     ClipboardList,
@@ -59,21 +63,25 @@ const ActiveTasks = () => {
     const [tasks, setTasks] = useState<Task[]>([])
     const [loading, setLoading] = useState(true)
     const [error, setError] = useState('')
+    const [selectedTask, setSelectedTask] = useState<Task | null>(null)
+    const [taskAction, setTaskAction] = useState<TaskActionMode | null>(null)
+
 
     useEffect(() => {
         const fetchTasks = async () => {
             setLoading(true)
+            setError('')
 
             const { data, error } = await supabase
                 .from('tasks')
                 .select(`
-                    id,
-                    title,
-                    employee_id,
-                    priority,
-                    deadline,
-                    status
-                `)
+                id,
+                title,
+                employee_id,
+                priority,
+                deadline,
+                status
+            `)
                 .in('status', ['Pending', 'In Progress'])
                 .order('deadline', { ascending: true })
 
@@ -84,9 +92,7 @@ const ActiveTasks = () => {
             }
 
             const { data: employees, error: employeeError } =
-                await supabase
-                    .from('employees')
-                    .select('*')
+                await supabase.from('employees').select('*')
 
             if (employeeError) {
                 setError(employeeError.message)
@@ -114,7 +120,14 @@ const ActiveTasks = () => {
         }
 
         fetchTasks()
+
+        window.addEventListener('tasks-updated', fetchTasks)
+
+        return () => {
+            window.removeEventListener('tasks-updated', fetchTasks)
+        }
     }, [])
+
 
     const today = new Date()
     today.setHours(0, 0, 0, 0)
@@ -170,6 +183,36 @@ const ActiveTasks = () => {
         },
     ]
 
+
+    const handleTaskUpdated = (update: TaskActionUpdate) => {
+        setTasks((current) =>
+            current
+                .map((task) =>
+                    task.id === update.id ? { ...task, ...update } : task
+                )
+                .filter((task) =>
+                    ['Pending', 'In Progress'].includes(task.status)
+                )
+        )
+
+        window.dispatchEvent(new Event('tasks-updated'))
+
+        setSelectedTask(null)
+        setTaskAction(null)
+    }
+
+    const handleTaskDeleted = (taskId: string) => {
+        setTasks((current) =>
+            current.filter((task) => task.id !== taskId)
+        )
+
+        window.dispatchEvent(new Event('tasks-updated'))
+
+        setSelectedTask(null)
+        setTaskAction(null)
+    }
+
+
     const columns: TableColumn<Task>[] = [
         {
             key: 'title',
@@ -216,13 +259,49 @@ const ActiveTasks = () => {
             key: 'actions',
             label: 'Actions',
             align: 'center',
-            render: () => (
+            render: (task) => (
                 <div className="flex items-center justify-center gap-1.5">
-                    <TableActionButton label="View Details" icon={Eye} disabled />
-                    <TableActionButton label="Edit Task" icon={Pencil} disabled />
-                    <TableActionButton label="Reassign Employee" icon={UserRoundCog} disabled />
-                    <TableActionButton label="Change Priority" icon={Flag} disabled />
-                    <TableActionButton label="Delete Task" icon={Trash2} danger disabled />
+                    <TableActionButton
+                        label="View Details"
+                        icon={Eye}
+                        onClick={() => {
+                            setSelectedTask(task)
+                            setTaskAction('view')
+                        }}
+                    />
+                    <TableActionButton
+                        label="Edit Task"
+                        icon={Pencil}
+                        onClick={() => {
+                            setSelectedTask(task)
+                            setTaskAction('edit')
+                        }}
+                    />
+                    <TableActionButton
+                        label="Reassign Employee"
+                        icon={UserRoundCog}
+                        onClick={() => {
+                            setSelectedTask(task)
+                            setTaskAction('reassign')
+                        }}
+                    />
+                    <TableActionButton
+                        label="Change Priority"
+                        icon={Flag}
+                        onClick={() => {
+                            setSelectedTask(task)
+                            setTaskAction('priority')
+                        }}
+                    />
+                    <TableActionButton
+                        label="Delete Task"
+                        icon={Trash2}
+                        danger
+                        onClick={() => {
+                            setSelectedTask(task)
+                            setTaskAction('delete')
+                        }}
+                    />
                 </div>
             ),
         },
@@ -294,6 +373,19 @@ const ActiveTasks = () => {
                         emptyTitle="No active tasks found"
                         emptyDescription="Tasks assigned to employees will appear here."
                     />
+
+                    {selectedTask && taskAction && (
+                        <TaskActionModal
+                            task={selectedTask}
+                            mode={taskAction}
+                            onClose={() => {
+                                setSelectedTask(null)
+                                setTaskAction(null)
+                            }}
+                            onUpdated={handleTaskUpdated}
+                            onDeleted={handleTaskDeleted}
+                        />
+                    )}
                 </>
             )}
         </div>

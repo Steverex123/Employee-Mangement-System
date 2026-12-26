@@ -11,7 +11,10 @@ import {
     MessageSquare,
     User,
     CalendarDays,
+    Trash2,
+    Eye,
 } from 'lucide-react'
+import TableActionButton from '../../components/common/TableActionButton'
 
 type ReportStatus = 'Pending' | 'In Progress' | 'Resolved' | 'Rejected'
 type Priority = 'Low' | 'Medium' | 'High' | 'Urgent'
@@ -51,6 +54,8 @@ export default function IssueReports() {
     const [loading, setLoading] = useState(true)
     const [error, setError] = useState('')
     const [updating, setUpdating] = useState(false)
+    const [deletingReportId, setDeletingReportId] = useState<string | null>(null)
+    const [reportToDelete, setReportToDelete] = useState<IssueReport | null>(null)
 
     useEffect(() => {
         async function fetchReports() {
@@ -60,19 +65,19 @@ export default function IssueReports() {
             const { data, error } = await supabase
                 .from('ai_issue_reports')
                 .select(`
-                id,
-                employee_id,
-                category,
-                priority,
-                summary,
-                details,
-                status,
-                created_at,
-                employee:employees!ai_issue_reports_employee_id_fkey (
+                    id,
                     employee_id,
-                    full_name
-                )
-            `)
+                    category,
+                    priority,
+                    summary,
+                    details,
+                    status,
+                    created_at,
+                    employee:employees!ai_issue_reports_employee_id_fkey (
+                        employee_id,
+                        full_name
+                    )
+                `)
                 .order('created_at', { ascending: false })
 
             if (error) {
@@ -103,11 +108,13 @@ export default function IssueReports() {
 
     const filteredReports = useMemo(() => {
         return reports.filter((report) => {
+            const searchTerm = search.toLowerCase()
+
             const matchesSearch =
-                report.employeeName.toLowerCase().includes(search.toLowerCase()) ||
-                report.employeeId.toLowerCase().includes(search.toLowerCase()) ||
-                report.id.toLowerCase().includes(search.toLowerCase()) ||
-                report.summary.toLowerCase().includes(search.toLowerCase())
+                report.employeeName.toLowerCase().includes(searchTerm) ||
+                report.employeeId.toLowerCase().includes(searchTerm) ||
+                report.id.toLowerCase().includes(searchTerm) ||
+                report.summary.toLowerCase().includes(searchTerm)
 
             const matchesStatus =
                 statusFilter === 'All' || report.status === statusFilter
@@ -147,6 +154,44 @@ export default function IssueReports() {
         setUpdating(false)
     }
 
+    async function deleteReport(report: IssueReport) {
+        setDeletingReportId(report.id)
+        setError('')
+
+        const { data, error: invokeError } =
+            await supabase.functions.invoke('delete-report', {
+                body: { reportId: report.id },
+            })
+
+        if (invokeError || !data?.success) {
+            let message = data?.error || 'Unable to delete report.'
+
+            if (invokeError) {
+                try {
+                    const response = await invokeError.context.json()
+                    message = response?.error || invokeError.message
+                } catch {
+                    message = invokeError.message
+                }
+            }
+
+            setError(message)
+            setDeletingReportId(null)
+            return
+        }
+
+        setReports((current) =>
+            current.filter((item) => item.id !== report.id)
+        )
+
+        setSelectedReport((current) =>
+            current?.id === report.id ? null : current
+        )
+
+        setReportToDelete(null)
+        setDeletingReportId(null)
+    }
+
     const pendingCount = reports.filter((r) => r.status === 'Pending').length
     const inProgressCount = reports.filter((r) => r.status === 'In Progress').length
     const resolvedCount = reports.filter((r) => r.status === 'Resolved').length
@@ -173,7 +218,6 @@ export default function IssueReports() {
                     Loading issue reports...
                 </div>
             )}
-
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                 <div className="rounded-xl border border-white/[0.06] bg-[#121419] p-5">
@@ -251,98 +295,268 @@ export default function IssueReports() {
                 </div>
 
                 {!loading && (
-                    <div className="overflow-x-auto">
-                        <table className="w-full min-w-[850px] text-left">
-                            <thead>
-                                <tr className="border-b border-white/[0.06] text-xs text-gray-500">
-                                    <th className="px-5 py-4 font-medium">Report</th>
-                                    <th className="px-5 py-4 font-medium">Employee</th>
-                                    <th className="px-5 py-4 font-medium">Category</th>
-                                    <th className="px-5 py-4 font-medium">Priority</th>
-                                    <th className="px-5 py-4 font-medium">Date</th>
-                                    <th className="px-5 py-4 font-medium">Status</th>
-                                    <th className="px-5 py-4 font-medium">Action</th>
-                                </tr>
-                            </thead>
-
-                            <tbody>
-                                {filteredReports.map((report) => (
-                                    <tr
-                                        key={report.id}
-                                        className="border-b border-white/[0.04] transition hover:bg-white/[0.02]"
-                                    >
-                                        <td className="px-5 py-4">
-                                            <p className="text-sm font-medium text-white">
+                    <>
+                        {/* Mobile layout */}
+                        <div className="space-y-3 p-4 sm:hidden">
+                            {filteredReports.map((report) => (
+                                <div
+                                    key={report.id}
+                                    className="rounded-xl border border-white/[0.07] bg-[#0C0D10]/60 p-4 transition-colors hover:bg-white/[0.035]"
+                                >
+                                    <div className="flex items-start justify-between gap-3">
+                                        <div className="min-w-0">
+                                            <p className="truncate text-sm font-medium text-white">
                                                 {report.id}
                                             </p>
-                                            <p className="mt-1 max-w-[230px] truncate text-xs text-gray-500">
+                                            <p className="mt-1 line-clamp-2 text-xs text-gray-500">
                                                 {report.summary}
                                             </p>
-                                        </td>
+                                        </div>
 
-                                        <td className="px-5 py-4">
-                                            <p className="text-sm text-gray-200">
+                                        <div className="flex shrink-0 items-center gap-1">
+                                            <TableActionButton
+                                                label="View Details"
+                                                icon={Eye}
+                                                onClick={() => setSelectedReport(report)}
+                                            />
+                                            <TableActionButton
+                                                label="Delete Report"
+                                                icon={Trash2}
+                                                danger
+                                                disabled={deletingReportId === report.id}
+                                                onClick={() => setReportToDelete(report)}
+                                            />
+                                        </div>
+                                    </div>
+
+                                    <div className="mt-4 grid grid-cols-2 gap-3 text-xs">
+                                        <div>
+                                            <p className="text-gray-500">Employee</p>
+                                            <p className="mt-1 truncate text-gray-200">
                                                 {report.employeeName}
                                             </p>
-                                            <p className="mt-1 text-xs text-gray-500">
-                                                {report.employeeId}
+                                        </div>
+                                        <div>
+                                            <p className="text-gray-500">Category</p>
+                                            <p className="mt-1 text-gray-300">
+                                                {report.category}
                                             </p>
-                                        </td>
-
-                                        <td className="px-5 py-4 text-sm text-gray-400">
-                                            {report.category}
-                                        </td>
-
-                                        <td className="px-5 py-4">
-                                            <span className={`text-sm font-medium ${priorityStyles[report.priority]}`}>
+                                        </div>
+                                        <div>
+                                            <p className="text-gray-500">Priority</p>
+                                            <p className={`mt-1 font-medium ${priorityStyles[report.priority]}`}>
                                                 {report.priority}
-                                            </span>
-                                        </td>
-
-                                        <td className="px-5 py-4 text-sm text-gray-400">
-                                            {new Date(report.createdAt).toLocaleDateString()}
-                                        </td>
-
-                                        <td className="px-5 py-4">
-                                            <span className={`rounded-md border px-2.5 py-1 text-xs ${statusStyles[report.status]}`}>
-                                                {report.status}
-                                            </span>
-                                        </td>
-
-                                        <td className="px-5 py-4">
-                                            <button
-                                                onClick={() => setSelectedReport(report)}
-                                                className="text-sm font-medium text-[#BEF050] transition hover:text-white"
-                                            >
-                                                View details
-                                            </button>
-                                        </td>
-                                    </tr>
-                                ))}
-
-                                {filteredReports.length === 0 && (
-                                    <tr>
-                                        <td colSpan={7} className="px-5 py-12 text-center">
-                                            <MessageSquare
-                                                size={25}
-                                                className="mx-auto mb-3 text-gray-600"
-                                            />
-                                            <p className="text-sm text-gray-400">
-                                                No issue reports found.
                                             </p>
-                                        </td>
+                                        </div>
+                                        <div>
+                                            <p className="text-gray-500">Date</p>
+                                            <p className="mt-1 text-gray-300">
+                                                {new Date(report.createdAt).toLocaleDateString()}
+                                            </p>
+                                        </div>
+                                    </div>
+
+                                    <span className={`mt-4 inline-block rounded-md border px-2.5 py-1 text-xs ${statusStyles[report.status]}`}>
+                                        {report.status}
+                                    </span>
+                                </div>
+                            ))}
+
+                            {filteredReports.length === 0 && (
+                                <div className="py-10 text-center">
+                                    <MessageSquare
+                                        size={25}
+                                        className="mx-auto mb-3 text-gray-600"
+                                    />
+                                    <p className="text-sm text-gray-400">
+                                        No issue reports found.
+                                    </p>
+                                </div>
+                            )}
+                        </div>
+
+                        {/* Desktop layout */}
+                        <div className="hidden w-full overflow-x-auto sm:block">
+                            <table className="w-full min-w-[900px] table-fixed border-collapse text-left">
+                                <colgroup>
+                                    <col className="w-[25%]" />
+                                    <col className="w-[18%]" />
+                                    <col className="w-[14%]" />
+                                    <col className="w-[10%]" />
+                                    <col className="w-[12%]" />
+                                    <col className="w-[13%]" />
+                                    <col className="w-[16%]" />
+                                </colgroup>
+
+                                <thead>
+                                    <tr className="border-b border-white/[0.06] text-xs text-gray-500">
+                                        <th className="px-5 py-4 font-medium">Report</th>
+                                        <th className="px-5 py-4 font-medium">Employee</th>
+                                        <th className="px-5 py-4 font-medium">Category</th>
+                                        <th className="px-5 py-4 font-medium">Priority</th>
+                                        <th className="px-5 py-4 font-medium">Date</th>
+                                        <th className="px-5 py-4 font-medium">Status</th>
+                                        <th className="px-5 py-4 font-medium">Action</th>
                                     </tr>
-                                )}
-                            </tbody>
-                        </table>
+                                </thead>
+
+                                <tbody>
+                                    {filteredReports.map((report) => (
+                                        <tr
+                                            key={report.id}
+                                            className="border-b border-white/[0.04] transition hover:bg-white/[0.02]"
+                                        >
+                                            <td className="px-5 py-4">
+                                                <p className="truncate text-sm font-medium text-white">
+                                                    {report.id}
+                                                </p>
+                                                <p className="mt-1 max-w-[230px] truncate text-xs text-gray-500">
+                                                    {report.summary}
+                                                </p>
+                                            </td>
+
+                                            <td className="px-5 py-4">
+                                                <p className="truncate text-sm text-gray-200">
+                                                    {report.employeeName}
+                                                </p>
+                                                <p className="mt-1 text-xs text-gray-500">
+                                                    {report.employeeId}
+                                                </p>
+                                            </td>
+
+                                            <td className="whitespace-nowrap px-5 py-4 text-sm text-gray-400">
+                                                {report.category}
+                                            </td>
+
+                                            <td className="whitespace-nowrap px-5 py-4">
+                                                <span className={`text-sm font-medium ${priorityStyles[report.priority]}`}>
+                                                    {report.priority}
+                                                </span>
+                                            </td>
+
+                                            <td className="whitespace-nowrap px-5 py-4 text-sm text-gray-400">
+                                                {new Date(report.createdAt).toLocaleDateString()}
+                                            </td>
+
+                                            <td className="whitespace-nowrap px-5 py-4">
+                                                <span className={`inline-block rounded-md border px-2.5 py-1 text-xs ${statusStyles[report.status]}`}>
+                                                    {report.status}
+                                                </span>
+                                            </td>
+
+                                            <td className="px-5 py-4">
+                                                <div className="flex items-center justify-start gap-2">
+                                                    <TableActionButton
+                                                        label="View Details"
+                                                        icon={Eye}
+                                                        onClick={() => setSelectedReport(report)}
+                                                    />
+                                                    <TableActionButton
+                                                        label="Delete Report"
+                                                        icon={Trash2}
+                                                        danger
+                                                        disabled={deletingReportId === report.id}
+                                                        onClick={() => setReportToDelete(report)}
+                                                    />
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    ))}
+
+                                    {filteredReports.length === 0 && (
+                                        <tr>
+                                            <td colSpan={7} className="px-5 py-12 text-center">
+                                                <MessageSquare
+                                                    size={25}
+                                                    className="mx-auto mb-3 text-gray-600"
+                                                />
+                                                <p className="text-sm text-gray-400">
+                                                    No issue reports found.
+                                                </p>
+                                            </td>
+                                        </tr>
+                                    )}
+                                </tbody>
+                            </table>
+                        </div>
+                    </>
+                )}
+
+                {/* Delete confirmation */}
+                {reportToDelete && (
+                    <div
+                        className="fixed inset-0 z-[110] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+                        role="presentation"
+                        onMouseDown={(event) => {
+                            if (
+                                event.target === event.currentTarget &&
+                                !deletingReportId
+                            ) {
+                                setReportToDelete(null)
+                            }
+                        }}
+                    >
+                        <div
+                            role="dialog"
+                            aria-modal="true"
+                            aria-labelledby="delete-report-title"
+                            className="w-full max-w-md rounded-2xl border border-white/[0.08] bg-[#121419] p-6 shadow-2xl"
+                        >
+                            <div className="flex items-center gap-3">
+                                <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-red-500/10 text-red-400">
+                                    <Trash2 size={20} />
+                                </div>
+                                <div>
+                                    <h2
+                                        id="delete-report-title"
+                                        className="font-semibold text-white"
+                                    >
+                                        Delete Report
+                                    </h2>
+                                    <p className="mt-1 text-xs text-gray-500">
+                                        This action cannot be undone.
+                                    </p>
+                                </div>
+                            </div>
+
+                            <p className="mt-5 text-sm leading-6 text-gray-300">
+                                Delete report{' '}
+                                <span className="font-semibold text-white">
+                                    {reportToDelete.id}
+                                </span>
+                                ?
+                            </p>
+
+                            <div className="mt-6 flex justify-end gap-3">
+                                <button
+                                    type="button"
+                                    disabled={deletingReportId !== null}
+                                    onClick={() => setReportToDelete(null)}
+                                    className="rounded-lg border border-white/10 px-4 py-2.5 text-sm text-gray-300 hover:bg-white/[0.05] disabled:opacity-50"
+                                >
+                                    Cancel
+                                </button>
+                                <button
+                                    type="button"
+                                    disabled={deletingReportId !== null}
+                                    onClick={() => deleteReport(reportToDelete)}
+                                    className="rounded-lg bg-red-500 px-4 py-2.5 text-sm font-semibold text-white hover:bg-red-600 disabled:opacity-50"
+                                >
+                                    {deletingReportId === reportToDelete.id
+                                        ? 'Deleting...'
+                                        : 'Delete Report'}
+                                </button>
+                            </div>
+                        </div>
                     </div>
                 )}
             </div>
 
+            {/* Report details modal */}
             {selectedReport && (
-                <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-4">
-                    <div className="w-full max-w-xl rounded-xl border border-white/[0.08] bg-[#121419] shadow-2xl">
-                        <div className="flex items-center justify-between border-b border-white/[0.06] p-5">
+                <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-2 sm:p-4">
+                    <div className="flex max-h-[calc(100dvh-1rem)] w-full max-w-xl flex-col overflow-hidden rounded-xl border border-white/[0.08] bg-[#121419] shadow-2xl sm:max-h-[calc(100dvh-2rem)]">
+                        <div className="flex shrink-0 items-center justify-between border-b border-white/[0.06] p-4 sm:p-5">
                             <div>
                                 <p className="text-xs text-gray-500">
                                     {selectedReport.id}
@@ -359,7 +573,7 @@ export default function IssueReports() {
                             </button>
                         </div>
 
-                        <div className="space-y-5 p-5">
+                        <div className="space-y-4 overflow-y-auto p-4 sm:space-y-5 sm:p-5">
                             <div className="flex items-center gap-3">
                                 <div className="flex h-10 w-10 items-center justify-center rounded-full bg-white/[0.06] text-gray-300">
                                     <User size={18} />
@@ -374,7 +588,7 @@ export default function IssueReports() {
                                 </div>
                             </div>
 
-                            <div className="grid grid-cols-2 gap-4">
+                            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                                 <div>
                                     <p className="text-xs text-gray-500">Category</p>
                                     <p className="mt-1 text-sm text-gray-200">
@@ -447,7 +661,7 @@ export default function IssueReports() {
                                 </select>
                             </div>
 
-                            <div className="flex justify-end border-t border-white/[0.06] p-5">
+                            <div className="flex justify-end border-t border-white/[0.06] pt-4 sm:pt-5">
                                 <button
                                     onClick={() => setSelectedReport(null)}
                                     className="rounded-lg bg-[#BEF050] px-5 py-2.5 text-sm font-semibold text-[#0C0D10] transition hover:bg-[#d0ff70]"
